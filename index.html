@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Optimizador de Imágenes de Producto</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">🛍️</span>
+      <div>
+        <h1>Optimizador de Imágenes de Producto</h1>
+        <p class="subtitle">Sube un lote, ajusta y descarga listo para tu tienda online. Todo se procesa en tu navegador.</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Panel de ajustes -->
+    <aside class="panel settings">
+      <h2>Ajustes</h2>
+
+      <div class="field">
+        <label for="preset">Tamaño máximo (lado mayor)</label>
+        <select id="preset">
+          <option value="2500">2500 px — Amazon / zoom</option>
+          <option value="2048" selected>2048 px — Shopify</option>
+          <option value="1600">1600 px — tienda general</option>
+          <option value="1200">1200 px — Mercado Libre / catálogos</option>
+          <option value="800">800 px — miniaturas</option>
+          <option value="custom">Personalizado…</option>
+        </select>
+        <input type="number" id="customSize" min="100" max="8000" value="1600" hidden />
+      </div>
+
+      <div class="field">
+        <label for="format">Formato de salida</label>
+        <select id="format">
+          <option value="image/webp" selected>WebP (recomendado)</option>
+          <option value="image/jpeg">JPEG</option>
+          <option value="image/png">PNG (sin pérdida)</option>
+        </select>
+      </div>
+
+      <div class="field" id="qualityField">
+        <label for="quality">Calidad: <output id="qualityValue">82</output>%</label>
+        <input type="range" id="quality" min="40" max="100" value="82" />
+        <p class="hint">75–85% suele ser el punto ideal entre peso y nitidez.</p>
+      </div>
+
+      <div class="field">
+        <label for="shape">Forma de la imagen</label>
+        <select id="shape">
+          <option value="original" selected>Proporción original</option>
+          <option value="pad">Cuadrada con fondo (sin recortar)</option>
+          <option value="crop">Cuadrada recortada al centro</option>
+        </select>
+      </div>
+
+      <div class="field checkbox">
+        <input type="checkbox" id="removeBg" />
+        <label for="removeBg">Quitar fondo con IA (fotos)</label>
+      </div>
+      <p class="hint" id="removeBgHint" hidden>
+        🤖 Detecta el producto y elimina el fondo de la foto. La primera vez descarga
+        el modelo (~80 MB, luego queda en caché). Tarda unos segundos por imagen.
+      </p>
+
+      <div class="field" id="bgField">
+        <label for="background">Fondo</label>
+        <select id="background">
+          <option value="white" selected>Blanco (estándar e-commerce)</option>
+          <option value="transparent">Transparente (solo WebP/PNG)</option>
+          <option value="custom">Color personalizado…</option>
+        </select>
+        <input type="color" id="bgColor" value="#ffffff" hidden />
+      </div>
+
+      <div class="field">
+        <label for="prefix">Prefijo de nombre (opcional)</label>
+        <input type="text" id="prefix" placeholder="ej: mi-tienda" />
+        <p class="hint">Los nombres se limpian: minúsculas, sin espacios ni acentos.</p>
+      </div>
+
+      <div class="field checkbox">
+        <input type="checkbox" id="numbered" checked />
+        <label for="numbered">Numerar archivos (01, 02, …)</label>
+      </div>
+
+      <button id="reprocess" class="btn secondary" type="button">↻ Reprocesar lote</button>
+    </aside>
+
+    <!-- Zona principal -->
+    <section class="content">
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Subir imágenes">
+        <div class="dz-inner">
+          <span class="dz-icon">📦</span>
+          <p class="dz-title">Arrastra aquí tu lote de imágenes</p>
+          <p class="dz-sub">o haz clic para seleccionarlas · JPG, PNG, WebP, GIF, BMP, AVIF</p>
+        </div>
+        <input type="file" id="fileInput" accept="image/*" multiple hidden />
+      </div>
+
+      <div id="summary" class="summary" hidden>
+        <div class="stat"><span id="statCount">0</span><small>imágenes</small></div>
+        <div class="stat"><span id="statBefore">0 KB</span><small>peso original</small></div>
+        <div class="stat"><span id="statAfter">0 KB</span><small>peso optimizado</small></div>
+        <div class="stat highlight"><span id="statSaved">0%</span><small>ahorro total</small></div>
+        <div class="summary-actions">
+          <button id="downloadZip" class="btn primary" type="button">⬇ Descargar todo (ZIP)</button>
+          <button id="clearAll" class="btn danger" type="button">Vaciar lote</button>
+        </div>
+      </div>
+
+      <div id="progress" class="progress" hidden>
+        <div class="progress-bar"><div id="progressFill"></div></div>
+        <span id="progressText">Procesando…</span>
+      </div>
+
+      <div id="grid" class="grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    🔒 Tus imágenes nunca salen de tu equipo: el procesamiento es 100% local.
+  </footer>
+
+  <!-- Plantilla de tarjeta -->
+  <template id="cardTemplate">
+    <article class="card">
+      <div class="thumb-wrap">
+        <img class="thumb" alt="" loading="lazy" />
+        <span class="badge status">…</span>
+      </div>
+      <div class="card-body">
+        <p class="filename" title=""></p>
+        <p class="meta original"></p>
+        <p class="meta result"></p>
+        <p class="saving"></p>
+        <div class="card-actions">
+          <button class="btn small download" type="button">⬇ Descargar</button>
+          <button class="btn small ghost remove" type="button" title="Quitar">✕</button>
+        </div>
+      </div>
+    </article>
+  </template>
+</body>
+</html>
