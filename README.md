@@ -26,6 +26,43 @@ Aplicación web para optimizar lotes de imágenes de producto listas para subir 
 
 > Se necesita conexión a internet para cargar la librería ZIP y, si usas la opción de IA, para descargar el modelo la primera vez (~80 MB; luego queda en caché). El procesamiento de imágenes siempre es local.
 
+## 🚀 Despliegue a producción
+
+La app **no tiene backend ni pasos de compilación**: `index.html`, `styles.css` y `app.js` se sirven tal cual. Tienes dos opciones:
+
+### Opción A: hosting con Node.js
+
+El repositorio incluye `server.js`, un servidor estático **sin dependencias** (solo `node:http`).
+
+```bash
+npm start                  # http://localhost:3000
+PORT=8080 npm start        # puerto personalizado
+```
+
+En tu hosting:
+
+1. Sube todos los archivos del repositorio (o haz un `git clone` desde el panel).
+2. Configura el comando de inicio: `npm start`.
+3. Configura el puerto con la variable de entorno `PORT` que indique tu proveedor (muchos lo inyectan automáticamente).
+4. El servidor escucha en `0.0.0.0` y sirve también el `favicon`/imágenes con MIME types correctos.
+
+**Rendimiento de la IA:** `server.js` envía por defecto las cabeceras `Cross-Origin-Opener-Policy: same-origin` y `Cross-Origin-Embedder-Policy: require-corp`. Esto activa el **multithreading de WebAssembly** en ONNX Runtime y acelera el recorte de fondo. Funciona porque jsDelivr e IMG.LY sirven sus archivos con `Cross-Origin-Resource-Policy: cross-origin`. Si más adelante añades recursos de otros CDNs que no envíen esa cabecera, desactívalas con `COI=0`.
+
+### Opción B: hosting estático (más simple y gratis)
+
+Como es una app estática, también funciona sin Node en:
+
+- **GitHub Pages**: repo → Settings → Pages → Source: `main` / `/root`.
+- **Netlify / Vercel / Cloudflare Pages**: importa el repo, sin build command, directorio de publicación: raíz (`/`).
+
+En estos servicios no puedes fijar las cabeceras COOP/COEP, así que la IA funcionará en un solo hilo (un poco más lenta, pero igual de válida).
+
+### Recomendaciones de producción
+
+- Usa **HTTPS** (todos los proveedores lo ofrecen gratis). Es importante para la confianza de los usuarios, aunque las imágenes se procesen localmente.
+- Todo funciona con CDNs públicos. Si quieres **independencia total** de internet, puedes descargar el paquete de datos del modelo (`https://staticimgly.com/@imgly/background-removal-data/1.7.0/package.tgz`) y servirlo tú mismo con la opción `publicPath` de la librería, y alojar JSZip localmente.
+- Detrás de un reverse proxy (Nginx, Caddy), solo necesitas redirigir todo a `http://localhost:PUERTO`; no hay rutas API ni WebSockets.
+
 ## 🧠 ¿Cómo funciona la eliminación de fondo con IA?
 
 Al marcar **"Quitar fondo con IA (fotos)"** se descarga el modelo [ISNet](https://github.com/imgly/background-removal-js) y se ejecuta en el navegador con ONNX Runtime + WebAssembly. La red genera una máscara por píxel (producto vs. fondo) que se aplica como transparencia; después el producto se compone sobre el fondo elegido y se optimiza normalmente. El recorte se guarda en caché por imagen, así que cambiar tamaño o calidad no repite el proceso.

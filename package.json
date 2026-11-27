@@ -1,0 +1,14 @@
+{
+  "name": "optimizador-imagenes-producto",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optimizador de imágenes de producto para tiendas online, 100% en el navegador",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
